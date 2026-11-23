@@ -1,0 +1,40 @@
+/* About Page */
+
+.about-content {
+    max-width: 900px;
+    margin: 60px auto;
+    padding: 40px;
+    background-color: #f1f1f1;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+}
+
+.about-content h1 {
+    margin-bottom: 25px;
+    color: #333;
+    font-size: 30px;
+}
+
+.about-content p {
+    margin-bottom: 20px;
+    color: #555;
+    font-size: 16px;
+    line-height: 1.8;
+}
+
+.about-content p:last-child {
+    margin-bottom: 0;
+}
+
+/* Smaller screens */
+@media (max-width: 700px) {
+    .about-content {
+        margin: 30px 16px;
+        padding: 24px;
+    }
+
+    .about-content h1 {
+        font-size: 25px;
+    }
+}

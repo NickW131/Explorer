@@ -82,6 +82,7 @@
     min-width: 180px;
 }
 
+/* Smaller screens */
 @media (max-width: 600px) {
     .confirmation-main {
         padding: 30px 15px;

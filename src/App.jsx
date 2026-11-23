@@ -10,6 +10,8 @@ import Submission from './pages/Submission.jsx';
 import Confirmation from './pages/Confirmation.jsx';
 import ReviewSubmission from './pages/ReviewSubmission.jsx';
 import Submissions from './pages/Submissions.jsx';
+import Contact from "./pages/Contact";
+import About from './pages/About.jsx';
 
 function App() {
     return (
@@ -25,6 +27,8 @@ function App() {
                 <Route path="/confirmation" element={<Confirmation />} />
                 <Route path="/submissions/:id/review" element={<ReviewSubmission />} />
                 <Route path="/submissions" element={<Submissions />} />
+                <Route path="/contacts" element={<Contact />} />
+                <Route path="/about" element={<About />} />
             </Routes>
         </BrowserRouter>
     );

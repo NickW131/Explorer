@@ -1,3 +1,6 @@
+/*
+This might be removed as i don't see a reason to keep it with the current website flow...
+*/
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 

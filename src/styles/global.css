@@ -18,6 +18,7 @@ body {
     gap: 28px;
     padding: 24px;
     background-color: #222;
+    margin-top: auto;
 }
 
 .site-footer a {
