@@ -31,6 +31,6 @@ CREATE TABLE submissions (
     date_submitted TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     reviewed_by INTEGER REFERENCES curators(curator_id)
 );
-CREATE UNIQUE INDEX unique_pending_submission_url
-ON submissions (LOWER(RTRIM(TRIM(url), '/')))
+CREATE UNIQUE INDEX unique_pending_submission_url ON submissions (LOWER(RTRIM(TRIM(url), '/')))
 WHERE status = 'Pending';
+CREATE UNIQUE INDEX unique_published_website_url ON websites (LOWER(RTRIM(TRIM(url), '/')));

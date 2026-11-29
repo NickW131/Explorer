@@ -1,0 +1,43 @@
+.information-page {
+  max-width: 900px;
+  margin: 40px auto;
+  padding: 32px;
+  background-color: #fff;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.information-page h1 {
+  font-size: 32px;
+  margin: 24px 0;
+}
+
+.information-page h2 {
+  font-size: 24px;
+  margin: 28px 0 12px;
+}
+
+.information-page p {
+  font-size: 16px;
+  line-height: 1.7;
+  margin-bottom: 16px;
+  color: #444;
+}
+
+.information-page a {
+  color: #2457a7;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.information-page a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 960px) {
+  .information-page {
+    margin: 20px 16px;
+    padding: 24px;
+  }
+}

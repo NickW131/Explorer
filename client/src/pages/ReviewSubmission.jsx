@@ -127,14 +127,13 @@ export default function ReviewSubmission() {
 
       setStatus("Approved");
 
-      setSubmission((previous) => ({
-        ...previous,
-        name,
-        url,
-        description,
-        status: "Approved",
-        duplicateFlag: false,
-      }));
+      const updatedSubmission = await getSubmission(id);
+
+      setSubmission(updatedSubmission);
+      setName(updatedSubmission.name);
+      setUrl(updatedSubmission.url);
+      setDescription(updatedSubmission.description);
+      setStatus(updatedSubmission.status);
 
       setMessage(data.message);
     } catch (error) {
@@ -160,14 +159,14 @@ export default function ReviewSubmission() {
       const data = await rejectSubmission(id);
 
       setStatus("Rejected");
-      setName(submission.name);
-      setUrl(submission.url);
-      setDescription(submission.description);
 
-      setSubmission((previous) => ({
-        ...previous,
-        status: "Rejected",
-      }));
+      const updatedSubmission = await getSubmission(id);
+
+      setSubmission(updatedSubmission);
+      setName(updatedSubmission.name);
+      setUrl(updatedSubmission.url);
+      setDescription(updatedSubmission.description);
+      setStatus(updatedSubmission.status);
 
       setMessage(data.message);
     } catch (error) {
@@ -325,13 +324,14 @@ export default function ReviewSubmission() {
 
           <aside className="review-metadata">
             <Metadata label="Added By" value="Website User" />
-            <Metadata label="Date Added" value="Not available" />
 
             <Metadata label="Status" value={status} />
 
             <Metadata
               label="Date Submitted"
-              value={new Date(submission.submittedAt).toLocaleDateString()}
+              value={new Date(submission.submittedAt).toLocaleDateString(
+                "en-CA",
+              )}
             />
 
             <Metadata
@@ -341,7 +341,7 @@ export default function ReviewSubmission() {
 
             <Metadata
               label="Reviewed By"
-              value={status === "Pending" ? "Not reviewed" : "Current Curator"}
+              value={submission.reviewedByUsername ?? "Not yet reviewed"}
             />
           </aside>
         </div>

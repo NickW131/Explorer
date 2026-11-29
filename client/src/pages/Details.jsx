@@ -119,8 +119,11 @@ export default function Details() {
           </section>
 
           <aside className="manage-metadata">
-            <Metadata label="Added By" value="Curator" />
-            <Metadata label="Date Added" value="Not available" />
+            <Metadata label="Added By" value={website.addedBy} />
+            <Metadata
+              label="Date Added"
+              value={new Date(website.dateAdded).toLocaleDateString("en-CA")}
+            />
             <Metadata label="Status" value="Published" />
           </aside>
         </div>

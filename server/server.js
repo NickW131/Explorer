@@ -70,6 +70,20 @@ function validateWebsiteData(name, url, description) {
   return null;
 }
 
+function validateTags(tags) {
+  if (
+    !Array.isArray(tags) ||
+    tags.some(
+      (tag) =>
+        typeof tag !== "string" || !tag.trim() || tag.trim().length > 100,
+    )
+  ) {
+    return "Tags must be non-empty strings of no more than 100 characters.";
+  }
+
+  return null;
+}
+
 async function isDuplicateWebsite(client, url) {
   const result = await client.query(
     `SELECT EXISTS (
@@ -207,39 +221,21 @@ app.post("/api/login", async (req, res) => {
 
 app.put("/api/websites/:id", requireLogin, async (req, res) => {
   const { id } = req.params;
-  const { name, url, description, tags = [] } = req.body;
+  const { name, url, description, tags = [] } = req.body ?? {};
 
-  if (
-    typeof name !== "string" ||
-    !name.trim() ||
-    typeof url !== "string" ||
-    !url.trim() ||
-    typeof description !== "string" ||
-    !description.trim()
-  ) {
+  const validationError = validateWebsiteData(name, url, description);
+
+  if (validationError) {
     return res.status(400).json({
-      error: "Name, URL and description are required.",
+      error: validationError,
     });
   }
 
-  if (
-    !Array.isArray(tags) ||
-    tags.some((tag) => typeof tag !== "string" || !tag.trim())
-  ) {
-    return res.status(400).json({
-      error: "Invalid tags.",
-    });
-  }
+  const tagError = validateTags(tags);
 
-  try {
-    const parsedUrl = new URL(url);
-
-    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-      throw new Error("Invalid protocol");
-    }
-  } catch {
+  if (tagError) {
     return res.status(400).json({
-      error: "A valid website URL is required.",
+      error: tagError,
     });
   }
 
@@ -452,6 +448,8 @@ app.get("/api/websites/:id", async (req, res) => {
       `
             SELECT
                 w.website_id AS id,
+                w.date_added AS "dateAdded",
+                c.username AS "addedBy",
                 w.name,
                 w.url,
                 w.description,
@@ -461,12 +459,13 @@ app.get("/api/websites/:id", async (req, res) => {
                     ARRAY[]::varchar[]
                 ) AS tags
             FROM websites w
+            INNER JOIN curators c ON w.curator_id = c.curator_id
             LEFT JOIN website_tags wt
                 ON w.website_id = wt.website_id
             LEFT JOIN tags t
                 ON wt.tag_id = t.tag_id
             WHERE w.website_id = $1
-            GROUP BY w.website_id;
+            GROUP BY w.website_id, c.username;
         `,
       [id],
     );
@@ -533,37 +532,25 @@ app.post("/api/logout", (req, res) => {
 });
 
 app.post("/api/websites", requireLogin, async (req, res) => {
-  const { name, url, description, tags = [] } = req.body;
+  const { name, url, description, tags = [] } = req.body ?? {};
 
-  if (!name?.trim() || !url?.trim() || !description?.trim()) {
+  const validationError = validateWebsiteData(name, url, description);
+
+  if (validationError) {
     return res.status(400).json({
-      error: "Name, URL and description are required.",
+      error: validationError,
     });
   }
 
-  if (
-    !Array.isArray(tags) ||
-    tags.some((tag) => typeof tag !== "string" || !tag.trim())
-  ) {
-    return res.status(400).json({
-      error: "Invalid tags.",
-    });
-  }
+  const tagError = validateTags(tags);
 
-  try {
-    const parsedUrl = new URL(url);
-
-    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
-      throw new Error("Invalid protocol");
-    }
-  } catch {
+  if (tagError) {
     return res.status(400).json({
-      error: "A valid website URL is required.",
+      error: tagError,
     });
   }
 
   let client;
-
   try {
     client = await pool.connect();
 
@@ -641,16 +628,19 @@ app.get("/api/submissions/:id", requireLogin, async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT
-         submission_id AS id,
-         name,
-         url,
-         description,
-         status,
-         duplicate_flag AS "duplicateFlag",
-         date_submitted AS "submittedAt",
-         reviewed_by AS "reviewedBy"
-       FROM submissions
-       WHERE submission_id = $1`,
+         s.submission_id AS id,
+         c.username AS "reviewedByUsername",
+         s.name,
+         s.url,
+         s.description,
+         s.status,
+         s.duplicate_flag AS "duplicateFlag",
+         s.date_submitted AS "submittedAt",
+         s.reviewed_by AS "reviewedBy"
+       FROM submissions s
+        LEFT JOIN curators c
+      ON s.reviewed_by = c.curator_id
+       WHERE s.submission_id = $1`,
       [id],
     );
 
@@ -704,7 +694,7 @@ app.post("/api/submissions/:id/reject", requireLogin, async (req, res) => {
 
 app.post("/api/submissions/:id/approve", requireLogin, async (req, res) => {
   const { id } = req.params;
-  const { name, url, description, tags = [] } = req.body;
+  const { name, url, description, tags = [] } = req.body ?? {};
 
   const validationError = validateWebsiteData(name, url, description);
 
@@ -714,12 +704,11 @@ app.post("/api/submissions/:id/approve", requireLogin, async (req, res) => {
     });
   }
 
-  if (
-    !Array.isArray(tags) ||
-    tags.some((tag) => typeof tag !== "string" || !tag.trim())
-  ) {
+  const tagError = validateTags(tags);
+
+  if (tagError) {
     return res.status(400).json({
-      error: "Invalid tags.",
+      error: tagError,
     });
   }
 

@@ -11,6 +11,8 @@ import Confirmation from "./pages/Confirmation.jsx";
 import ReviewSubmission from "./pages/ReviewSubmission.jsx";
 import Submissions from "./pages/Submissions.jsx";
 import ProtectedRoute from "./components/ProtectedRoute.jsx";
+import About from "./pages/About.jsx";
+import Contacts from "./pages/Contacts.jsx";
 
 function App() {
   return (
@@ -22,6 +24,8 @@ function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/confirmation" element={<Confirmation />} />
         <Route path="/submit" element={<Submission />} />
+        <Route path="/about" element={<About />} />
+        <Route path="/contacts" element={<Contacts />} />
 
         <Route
           path="/dashboard"
