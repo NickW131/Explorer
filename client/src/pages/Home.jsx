@@ -3,6 +3,7 @@ import { getWebsites } from "../utils/websiteApi.js";
 import { Link } from "react-router-dom";
 import "../styles/home.css";
 import "../styles/global.css";
+import WikipediaResults from "../components/WikipediaResults.jsx";
 
 export default function Home() {
   const [search, setSearch] = useState("");
@@ -11,15 +12,8 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Collect the available tags from the sample websites.
-  const categories = {
-    Programming: ["Web Development", "Languages", "Software Tools"],
-    Education: ["Learning", "Tutorials", "Courses"],
-    Reference: ["Information", "Research"],
-    Entertainment: ["Media", "Games"],
-  };
-
-  const [expandedCategory, setExpandedCategory] = useState("");
+  // Collect unique tags from websites retrieved from PostgreSQL.
+  const allTags = [...new Set(websites.flatMap((site) => site.tags))].sort();
 
   useEffect(() => {
     async function loadWebsites() {
@@ -79,7 +73,7 @@ export default function Home() {
       <main className="home-content">
         {/*Tag Sidebar*/}
         <aside className="tag-sidebar">
-          <h2>Browse by Category</h2>
+          <h2>Browse by Tag</h2>
 
           <button
             className={selectedTag === "" ? "selected" : ""}
@@ -88,34 +82,14 @@ export default function Home() {
             All Websites
           </button>
 
-          {Object.entries(categories).map(([category, tags]) => (
-            <div className="tag-category" key={category}>
-              <button
-                className="category-button"
-                onClick={() =>
-                  setExpandedCategory(
-                    expandedCategory === category ? "" : category,
-                  )
-                }
-              >
-                {category}
-                <span>{expandedCategory === category ? "−" : "+"}</span>
-              </button>
-
-              {expandedCategory === category && (
-                <div className="subcategory-list">
-                  {tags.map((tag) => (
-                    <button
-                      key={tag}
-                      className={selectedTag === tag ? "selected" : ""}
-                      onClick={() => setSelectedTag(tag)}
-                    >
-                      {tag}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+          {allTags.map((tag) => (
+            <button
+              key={tag}
+              className={selectedTag === tag ? "selected" : ""}
+              onClick={() => setSelectedTag(tag)}
+            >
+              {tag}
+            </button>
           ))}
         </aside>
         {/*Website Listings*/}
@@ -149,6 +123,8 @@ export default function Home() {
               <p>No websites found.</p>
             )}
           </div>
+
+          <WikipediaResults searchTerm={search} />
         </section>
       </main>
 

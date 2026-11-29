@@ -37,15 +37,8 @@ export default function Dashboard() {
     }
   }
 
-  // Organize tags into parent categories.
-  const categories = {
-    Programming: ["Web Development", "Languages", "Software Tools"],
-    Education: ["Learning", "Tutorials", "Courses"],
-    Reference: ["Information", "Research"],
-    Entertainment: ["Media", "Games"],
-  };
-
-  const [expandedCategory, setExpandedCategory] = useState("");
+  // Collect unique tags from websites retrieved from PostgreSQL.
+  const allTags = [...new Set(websites.flatMap((site) => site.tags))].sort();
 
   // Filter websites by search text and selected tag.
   const filteredWebsites = websites.filter((site) => {
@@ -94,7 +87,7 @@ export default function Dashboard() {
       <main className="home-content">
         {/* Tag Sidebar */}
         <aside className="tag-sidebar">
-          <h2>Browse by Category</h2>
+          <h2>Browse by Tag</h2>
 
           <button
             className={selectedTag === "" ? "selected" : ""}
@@ -103,34 +96,14 @@ export default function Dashboard() {
             All Websites
           </button>
 
-          {Object.entries(categories).map(([category, tags]) => (
-            <div className="tag-category" key={category}>
-              <button
-                className="category-button"
-                onClick={() =>
-                  setExpandedCategory(
-                    expandedCategory === category ? "" : category,
-                  )
-                }
-              >
-                {category}
-                <span>{expandedCategory === category ? "−" : "+"}</span>
-              </button>
-
-              {expandedCategory === category && (
-                <div className="subcategory-list">
-                  {tags.map((tag) => (
-                    <button
-                      key={tag}
-                      className={selectedTag === tag ? "selected" : ""}
-                      onClick={() => setSelectedTag(tag)}
-                    >
-                      {tag}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+          {allTags.map((tag) => (
+            <button
+              key={tag}
+              className={selectedTag === tag ? "selected" : ""}
+              onClick={() => setSelectedTag(tag)}
+            >
+              {tag}
+            </button>
           ))}
         </aside>
 

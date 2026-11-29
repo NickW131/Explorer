@@ -84,6 +84,21 @@ async function isDuplicateWebsite(client, url) {
   return result.rows[0].duplicate;
 }
 
+async function isPendingSubmission(client, url) {
+  const result = await client.query(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM submissions
+       WHERE LOWER(RTRIM(TRIM(url), '/')) =
+             LOWER(RTRIM(TRIM($1), '/'))
+         AND status = 'Pending'
+     ) AS duplicate`,
+    [url],
+  );
+
+  return result.rows[0].duplicate;
+}
+
 app.get("/api/health", async (req, res) => {
   try {
     const result = await pool.query("SELECT current_database()");
@@ -317,7 +332,7 @@ app.delete("/api/websites/:id", requireLogin, async (req, res) => {
 });
 
 app.post("/api/submissions", async (req, res) => {
-  const { name, url, description } = req.body;
+  const { name, url, description } = req.body ?? {};
 
   const validationError = validateWebsiteData(name, url, description);
 
@@ -328,6 +343,15 @@ app.post("/api/submissions", async (req, res) => {
   }
 
   try {
+    const alreadyPending = await isPendingSubmission(pool, url);
+
+    if (alreadyPending) {
+      return res.status(409).json({
+        error:
+          "This website has already been submitted and is awaiting curator review.",
+      });
+    }
+
     const duplicateFlag = await isDuplicateWebsite(pool, url);
 
     const result = await pool.query(
@@ -344,6 +368,15 @@ app.post("/api/submissions", async (req, res) => {
       duplicateFlag,
     });
   } catch (error) {
+    if (
+      error.code === "23505" &&
+      error.constraint === "unique_pending_submission_url"
+    ) {
+      return res.status(409).json({
+        error:
+          "This website has already been submitted and is awaiting curator review.",
+      });
+    }
     console.error(error);
 
     res.status(500).json({
@@ -390,6 +423,15 @@ app.put("/api/submissions/:id", requireLogin, async (req, res) => {
       duplicateFlag,
     });
   } catch (error) {
+    if (
+      error.code === "23505" &&
+      error.constraint === "unique_pending_submission_url"
+    ) {
+      return res.status(409).json({
+        error: "Another submission with this URL is already awaiting review.",
+      });
+    }
+
     console.error(error);
 
     res.status(500).json({

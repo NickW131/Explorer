@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { getWebsites } from "../utils/websiteStorage.js";
+import { getWebsites } from "../utils/websiteApi.js";
+import WikipediaResults from "../components/WikipediaResults.jsx";
 
 function Search() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedTag, setSelectedTag] = useState("All");
-  const websites = getWebsites();
+  const [websites, setWebsites] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
 
   const allTags = [...new Set(websites.flatMap((site) => site.tags))];
 
@@ -18,6 +21,21 @@ function Search() {
 
     return matchesSearch && matchesTag;
   });
+
+  useEffect(() => {
+    async function loadWebsites() {
+      try {
+        const data = await getWebsites();
+        setWebsites(data);
+      } catch (error) {
+        setError(error.message);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    loadWebsites();
+  }, []);
 
   function getDescriptionPreview(description) {
     const sentences = description.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [];
@@ -72,7 +90,11 @@ function Search() {
 
           <p>Showing {filteredWebsites.length} website(s)</p>
 
-          {filteredWebsites.length > 0 ? (
+          {isLoading ? (
+            <p>Loading websites...</p>
+          ) : error ? (
+            <p role="alert">{error}</p>
+          ) : filteredWebsites.length > 0 ? (
             <div className="website-grid">
               {filteredWebsites.map((site) => (
                 <Link
@@ -97,6 +119,7 @@ function Search() {
               No websites found. Try another search or select a different tag.
             </p>
           )}
+          <WikipediaResults searchTerm={searchTerm} />
         </section>
       </main>
 

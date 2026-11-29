@@ -1,0 +1,47 @@
+.wikipedia-results {
+  margin-top: 32px;
+  padding-top: 24px;
+  border-top: 2px solid #d1d5db;
+}
+
+.wikipedia-results > h2 {
+  margin-bottom: 8px;
+  font-size: 24px;
+}
+
+.wikipedia-results > p {
+  color: #555;
+  margin-bottom: 20px;
+}
+
+.wikipedia-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.wikipedia-card {
+  background-color: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  padding: 20px;
+}
+
+.wikipedia-card h3 {
+  font-size: 18px;
+  margin-bottom: 10px;
+}
+
+.wikipedia-card a {
+  color: #2457a7;
+  text-decoration: none;
+}
+
+.wikipedia-card a:hover {
+  text-decoration: underline;
+}
+
+.wikipedia-card p {
+  color: #555;
+  line-height: 1.5;
+}
