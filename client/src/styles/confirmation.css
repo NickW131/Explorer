@@ -82,6 +82,15 @@
     min-width: 180px;
 }
 
+.duplicate-warning {
+    background-color: #fff3cd;
+    color: #856404;
+    border: 1px solid #ffeeba;
+    border-radius: 6px;
+    padding: 12px;
+    margin: 16px 0;
+}
+
 @media (max-width: 600px) {
     .confirmation-main {
         padding: 30px 15px;

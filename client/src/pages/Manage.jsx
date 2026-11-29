@@ -1,36 +1,84 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { getWebsites } from "../utils/websiteStorage.js";
+import {
+  getWebsites,
+  getWebsite,
+  createWebsite,
+  updateWebsite,
+  deleteWebsite,
+} from "../utils/websiteApi.js";
 import "../styles/manage.css";
 import "../styles/global.css";
 
 export default function Manage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const websites = getWebsites();
-
   const isNew = id === "new";
-  console.log("Manage route:", { id, isNew });
 
-  const website = isNew
-    ? null
-    : websites.find((site) => site.id === Number(id));
+  const [websites, setWebsites] = useState([]);
+  const [website, setWebsite] = useState(null);
 
-  const [name, setName] = useState(website?.name || "");
-  const [url, setUrl] = useState(website?.url || "");
-  const [description, setDescription] = useState(website?.description || "");
+  const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
+  const [description, setDescription] = useState("");
+  const [tags, setTags] = useState([]);
 
-  const [tags, setTags] = useState(website?.tags || []);
   const [newTag, setNewTag] = useState("");
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  useEffect(() => {
+    async function loadData() {
+      setIsLoading(true);
+      setError("");
+      setMessage("");
+      setWebsite(null);
+      setName("");
+      setUrl("");
+      setDescription("");
+      setTags([]);
+      setNewTag("");
+
+      try {
+        const allWebsites = await getWebsites();
+        setWebsites(allWebsites);
+
+        if (!isNew) {
+          const data = await getWebsite(id);
+
+          setWebsite(data);
+          setName(data.name);
+          setUrl(data.url);
+          setDescription(data.description);
+          setTags(data.tags);
+        }
+      } catch (error) {
+        setError(error.message);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    loadData();
+  }, [id, isNew]);
 
   //Might need to change this.
   const availableTags = [...new Set(websites.flatMap((site) => site.tags))];
 
-  if (!isNew && !website) {
+  if (isLoading) {
     return (
       <main className="manage-page">
-        <h1>Website Not Found</h1>
+        <p>Loading website information...</p>
+      </main>
+    );
+  }
+
+  if (error || (!isNew && !website)) {
+    return (
+      <main className="manage-page">
+        <h1>{error || "Website Not Found"}</h1>
         <Link to="/dashboard">Back to Dashboard</Link>
       </main>
     );
@@ -47,84 +95,57 @@ export default function Manage() {
     }
   }
 
-  function handleSave(event) {
+  async function handleSave(event) {
     event.preventDefault();
 
-    const normalizedUrl = (value) =>
-      value.trim().replace(/\/+$/, "").toLowerCase();
+    if (isSaving) return;
 
-    const duplicate = websites.some(
-      (site) =>
-        site.id !== website?.id &&
-        normalizedUrl(site.url) === normalizedUrl(url),
-    );
+    setMessage("");
+    setIsSaving(true);
 
-    if (duplicate) {
-      setMessage("This website URL already exists in the directory.");
-      return;
-    }
+    const websiteData = {
+      name,
+      url,
+      description,
+      tags,
+    };
 
-    const savedWebsites = JSON.parse(
-      localStorage.getItem("website-index-overrides") || "{}",
-    );
-
-    // Keep the rest of your existing code unchanged.
-
-    if (isNew) {
-      const newId = Math.max(0, ...websites.map((site) => site.id)) + 1;
-
-      savedWebsites[newId] = {
-        id: newId,
-        name,
-        url,
-        description,
-        tags,
-      };
-    } else {
-      savedWebsites[website.id] = {
-        ...website,
-        name,
-        url,
-        description,
-        tags,
-      };
-    }
-
-    localStorage.setItem(
-      "website-index-overrides",
-      JSON.stringify(savedWebsites),
-    );
-
-    if (isNew) {
-      navigate("/dashboard");
-    } else {
-      setMessage("Changes saved in this browser.");
+    try {
+      if (isNew) {
+        await createWebsite(websiteData);
+        navigate("/dashboard");
+      } else {
+        await updateWebsite(id, websiteData);
+        setMessage("Changes saved successfully.");
+      }
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setIsSaving(false);
     }
   }
 
-  function handleDelete() {
+  async function handleDelete() {
+    if (isSaving) return;
+
     const confirmed = window.confirm(
       "Are you sure you want to delete this website?",
     );
 
     if (!confirmed) return;
 
-    const deletedWebsites = JSON.parse(
-      localStorage.getItem("website-index-deleted") || "[]",
-    );
+    setMessage("");
+    setIsSaving(true);
 
-    if (!deletedWebsites.includes(website.id)) {
-      deletedWebsites.push(website.id);
+    try {
+      await deleteWebsite(id);
+      navigate("/dashboard");
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setIsSaving(false);
     }
-
-    localStorage.setItem(
-      "website-index-deleted",
-      JSON.stringify(deletedWebsites),
-    );
-
-    navigate("/dashboard");
   }
-
   return (
     <div className="manage-page">
       <header className="manage-header">
@@ -136,8 +157,9 @@ export default function Manage() {
           type="submit"
           form="manage-form"
           className="manage-publish-button"
+          disabled={isSaving}
         >
-          Publish
+          {isSaving ? "Processing..." : "Publish"}
         </button>
       </header>
 
@@ -227,8 +249,12 @@ export default function Manage() {
               </div>
 
               <div className="manage-actions">
-                <button type="submit" className="manage-save-button">
-                  Save Changes
+                <button
+                  type="submit"
+                  className="manage-save-button"
+                  disabled={isSaving}
+                >
+                  {isSaving ? "Processing..." : "Save Changes"}
                 </button>
 
                 <button
@@ -259,8 +285,9 @@ export default function Manage() {
             type="button"
             className="manage-delete-button"
             onClick={handleDelete}
+            disabled={isSaving}
           >
-            ♧ Delete Website
+            {isSaving ? "Processing..." : "Delete Website"}
           </button>
         )}
       </main>

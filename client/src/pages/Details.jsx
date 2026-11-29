@@ -1,16 +1,46 @@
-import { Link, useParams } from "react-router-dom";
-import { getWebsites } from "../utils/websiteStorage.js";
 import "../styles/details.css";
 import "../styles/global.css";
+import { useState, useEffect } from "react";
+import { Link, useParams } from "react-router-dom";
+import { getWebsite } from "../utils/websiteApi.js";
 
 export default function Details() {
   const { id } = useParams();
 
-  const websites = getWebsites();
+  const [website, setWebsite] = useState(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const website = websites.find((site) => site.id === Number(id));
+  useEffect(() => {
+    async function loadWebsite() {
+      setIsLoading(true);
+      setError("");
+      setWebsite(null);
 
-  if (!website) {
+      try {
+        const data = await getWebsite(id);
+        setWebsite(data);
+      } catch (error) {
+        setError(error.message);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    loadWebsite();
+  }, [id]);
+
+  if (isLoading) {
+    return (
+      <div className="manage-page">
+        <main className="manage-main">
+          <h1>Loading website...</h1>
+        </main>
+      </div>
+    );
+  }
+
+  if (error || !website) {
     return (
       <div className="manage-page">
         <header className="manage-header">
@@ -20,7 +50,7 @@ export default function Details() {
         </header>
 
         <main className="manage-main">
-          <h1>Website Not Found</h1>
+          <h1>{error || "Website Not Found"}</h1>
           <Link to="/" className="manage-back-button">
             ← Back to Home
           </Link>

@@ -1,13 +1,15 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import "../styles/submission.css";
 import "../styles/global.css";
-import { getSubmissions } from "../utils/submissionStorage.js";
+import { getSubmissions } from "../utils/submissionApi.js";
 
 export default function Submissions() {
   const [search, setSearch] = useState("");
-  const [selectedTag, setSelectedTag] = useState("");
-  const submissions = getSubmissions();
+  const [selectedStatus, setSelectedStatus] = useState("");
+  const [submissions, setSubmissions] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
 
   // Organize tags into parent categories.
   const categories = {
@@ -18,17 +20,34 @@ export default function Submissions() {
   };
 
   const [expandedCategory, setExpandedCategory] = useState("");
-
   const filteredSubmissions = submissions.filter((site) => {
     const matchesSearch =
       site.name.toLowerCase().includes(search.toLowerCase()) ||
       site.description.toLowerCase().includes(search.toLowerCase());
 
-    const matchesTag =
-      selectedTag === "" || (site.tags || []).includes(selectedTag);
+    const matchesStatus =
+      selectedStatus === "" ||
+      (selectedStatus === "Duplicate"
+        ? site.duplicateFlag
+        : site.status === selectedStatus);
 
-    return matchesSearch && matchesTag;
+    return matchesSearch && matchesStatus;
   });
+
+  useEffect(() => {
+    async function loadSubmissions() {
+      try {
+        const data = await getSubmissions();
+        setSubmissions(data);
+      } catch (error) {
+        setError(error.message);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    loadSubmissions();
+  }, []);
 
   function getDescriptionPreview(description) {
     const sentences = description.match(/[^.!?]+[.!?]+|[^.!?]+$/g);
@@ -58,51 +77,34 @@ export default function Submissions() {
 
       <main className="home-content">
         <aside className="tag-sidebar">
-          <h2>Browse by Category</h2>
+          <h2>Filter Submissions</h2>
 
-          <button
-            className={selectedTag === "" ? "selected" : ""}
-            onClick={() => setSelectedTag("")}
-          >
-            All Submissions
-          </button>
-
-          {Object.entries(categories).map(([category, tags]) => (
-            <div className="tag-category" key={category}>
+          {["", "Pending", "Approved", "Rejected", "Duplicate"].map(
+            (status) => (
               <button
-                className="category-button"
-                onClick={() =>
-                  setExpandedCategory(
-                    expandedCategory === category ? "" : category,
-                  )
-                }
+                key={status}
+                className={selectedStatus === status ? "selected" : ""}
+                onClick={() => setSelectedStatus(status)}
               >
-                {category}
-                <span>{expandedCategory === category ? "−" : "+"}</span>
+                {status === ""
+                  ? "All Submissions"
+                  : status === "Duplicate"
+                    ? "Flagged Duplicates"
+                    : status}
               </button>
-
-              {expandedCategory === category && (
-                <div className="subcategory-list">
-                  {tags.map((tag) => (
-                    <button
-                      key={tag}
-                      className={selectedTag === tag ? "selected" : ""}
-                      onClick={() => setSelectedTag(tag)}
-                    >
-                      {tag}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-          ))}
+            ),
+          )}
         </aside>
 
         <section className="website-listings">
           <h1>Manage Submissions</h1>
 
           <div className="website-grid">
-            {filteredSubmissions.length > 0 ? (
+            {isLoading ? (
+              <p>Loading submissions...</p>
+            ) : error ? (
+              <p role="alert">{error}</p>
+            ) : filteredSubmissions.length > 0 ? (
               filteredSubmissions.map((site) => (
                 <article
                   className="website-card curator-website-card"
@@ -116,6 +118,9 @@ export default function Submissions() {
                     <p>{getDescriptionPreview(site.description)}</p>
 
                     <span className="submission-status">
+                      {site.duplicateFlag && (
+                        <p className="duplicate-warning">Duplicate flagged</p>
+                      )}
                       Status: {site.status}
                     </span>
 

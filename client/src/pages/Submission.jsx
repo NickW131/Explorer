@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { getWebsites } from "../utils/websiteStorage.js";
-import { saveSubmission } from "../utils/submissionStorage.js";
+import { createSubmission } from "../utils/submissionApi.js";
 import "../styles/submission.css";
 import "../styles/global.css";
 
@@ -9,36 +8,38 @@ export default function Submission() {
   const [name, setName] = useState("");
   const [url, setUrl] = useState("");
   const [description, setDescription] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [message, setMessage] = useState("");
 
   const navigate = useNavigate();
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
-    const websites = getWebsites();
+    if (isSubmitting) return;
 
-    const normalizedUrl = (value) =>
-      value.trim().replace(/\/+$/, "").toLowerCase();
+    setMessage("");
+    setIsSubmitting(true);
 
-    const isDuplicate = websites.some(
-      (site) => normalizedUrl(site.url) === normalizedUrl(url),
-    );
+    try {
+      const submission = {
+        name,
+        url,
+        description,
+      };
 
-    const submission = {
-      id: crypto.randomUUID(),
-      name: name.trim(),
-      url: url.trim(),
-      description: description.trim(),
-      status: "Pending",
-      duplicateFlag: isDuplicate,
-      submittedAt: new Date().toISOString(),
-    };
+      const data = await createSubmission(submission);
 
-    saveSubmission(submission);
-
-    navigate("/confirmation", {
-      state: { duplicateFlag: isDuplicate },
-    });
+      navigate("/confirmation", {
+        state: {
+          duplicateFlag: data.duplicateFlag,
+        },
+      });
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setIsSubmitting(false);
+    }
   }
 
   return (
@@ -87,7 +88,10 @@ export default function Submission() {
                 required
               />
 
-              <button type="submit">Submit Website</button>
+              <button type="submit" disabled={isSubmitting}>
+                {isSubmitting ? "Submitting..." : "Submit Website"}
+              </button>
+              {message && <p role="alert">{message}</p>}
             </form>
           </section>
 

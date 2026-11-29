@@ -1,18 +1,40 @@
-import { useState } from "react";
-import { getWebsites } from "../utils/websiteStorage.js";
+import { useState, useEffect } from "react";
+import { getWebsites } from "../utils/websiteApi.js";
+import { logout } from "../utils/authApi.js";
 import { Link, useNavigate } from "react-router-dom";
 import "../styles/dashboard.css";
 import "../styles/global.css";
 
 export default function Dashboard() {
+  const [websites, setWebsites] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [selectedTag, setSelectedTag] = useState("");
   const navigate = useNavigate();
-  const websites = getWebsites();
 
-  function handleLogout() {
-    sessionStorage.removeItem("curatorLoggedIn");
-    navigate("/login", { replace: true });
+  useEffect(() => {
+    async function loadWebsites() {
+      try {
+        const data = await getWebsites();
+        setWebsites(data);
+      } catch (error) {
+        setError(error.message);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    loadWebsites();
+  }, []);
+
+  async function handleLogout() {
+    try {
+      await logout();
+      navigate("/login", { replace: true });
+    } catch (error) {
+      setError(error.message);
+    }
   }
 
   // Organize tags into parent categories.
@@ -123,7 +145,11 @@ export default function Dashboard() {
           </div>
 
           <div className="website-grid">
-            {filteredWebsites.length > 0 ? (
+            {isLoading ? (
+              <p>Loading websites...</p>
+            ) : error ? (
+              <p>{error}</p>
+            ) : filteredWebsites.length > 0 ? (
               filteredWebsites.map((site) => (
                 <article
                   className="website-card curator-website-card"

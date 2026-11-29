@@ -225,6 +225,11 @@
     overflow-wrap: anywhere;
 }
 
+.review-page button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Smaller Screens*/
 @media (max-width: 750px) {
     .review-layout {

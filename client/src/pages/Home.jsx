@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { getWebsites } from "../utils/websiteStorage.js";
+import { useState, useEffect } from "react";
+import { getWebsites } from "../utils/websiteApi.js";
 import { Link } from "react-router-dom";
 import "../styles/home.css";
 import "../styles/global.css";
@@ -7,7 +7,9 @@ import "../styles/global.css";
 export default function Home() {
   const [search, setSearch] = useState("");
   const [selectedTag, setSelectedTag] = useState("");
-  const websites = getWebsites();
+  const [websites, setWebsites] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState("");
 
   // Collect the available tags from the sample websites.
   const categories = {
@@ -18,6 +20,21 @@ export default function Home() {
   };
 
   const [expandedCategory, setExpandedCategory] = useState("");
+
+  useEffect(() => {
+    async function loadWebsites() {
+      try {
+        const data = await getWebsites();
+        setWebsites(data);
+      } catch (error) {
+        setError(error.message);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    loadWebsites();
+  }, []);
 
   // Filter websites by search text and selected tag.
   const filteredWebsites = websites.filter((site) => {
@@ -106,7 +123,11 @@ export default function Home() {
           <h1>Explore Websites</h1>
 
           <div className="website-grid">
-            {filteredWebsites.length > 0 ? (
+            {isLoading ? (
+              <p>Loading websites...</p>
+            ) : error ? (
+              <p className="message">{error}</p>
+            ) : filteredWebsites.length > 0 ? (
               filteredWebsites.map((site) => (
                 <Link
                   to={`/websites/${site.id}`}

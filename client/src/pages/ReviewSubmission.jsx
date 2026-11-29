@@ -1,148 +1,194 @@
-import { useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { getSubmissions } from "../utils/submissionStorage.js";
+import { useState, useEffect } from "react";
+import { Link, useParams } from "react-router-dom";
+
+import {
+  getSubmission,
+  updateSubmission,
+  approveSubmission,
+  rejectSubmission,
+} from "../utils/submissionApi.js";
+
+import { getWebsites } from "../utils/websiteApi.js";
+
 import "../styles/reviewsubmission.css";
 import "../styles/global.css";
-import { getWebsites } from "../utils/websiteStorage.js";
 
 export default function ReviewSubmission() {
-  const navigate = useNavigate();
   const { id } = useParams();
 
-  const submissions = getSubmissions();
-  const submission = submissions.find((site) => site.id === id);
+  const [submission, setSubmission] = useState(null);
+  const [websites, setWebsites] = useState([]);
 
-  const [name, setName] = useState(submission?.name || "");
-  const [url, setUrl] = useState(submission?.url || "");
-  const [description, setDescription] = useState(submission?.description || "");
+  const [name, setName] = useState("");
+  const [url, setUrl] = useState("");
+  const [description, setDescription] = useState("");
 
-  const [status, setStatus] = useState(submission?.status || "Pending");
+  const [tags, setTags] = useState([]);
+  const [newTag, setNewTag] = useState("");
+
+  const [status, setStatus] = useState("Pending");
   const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
 
-  function handleSave(event) {
+  const [isLoading, setIsLoading] = useState(true);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const isFinalized = status !== "Pending";
+
+  useEffect(() => {
+    async function loadSubmission() {
+      setIsLoading(true);
+      setError("");
+      setMessage("");
+      setTags([]);
+      setNewTag("");
+
+      try {
+        const data = await getSubmission(id);
+        const websiteData = await getWebsites();
+
+        setSubmission(data);
+        setWebsites(websiteData);
+
+        setName(data.name);
+        setUrl(data.url);
+        setDescription(data.description);
+        setStatus(data.status);
+      } catch (error) {
+        setError(error.message);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    loadSubmission();
+  }, [id]);
+
+  const availableTags = [
+    ...new Set(websites.flatMap((site) => site.tags)),
+  ].sort();
+
+  function addTag() {
+    if (newTag && !tags.includes(newTag)) {
+      setTags([...tags, newTag]);
+    }
+
+    setNewTag("");
+  }
+
+  function removeTag(tagToRemove) {
+    setTags(tags.filter((tag) => tag !== tagToRemove));
+  }
+
+  async function handleSave(event) {
     event.preventDefault();
 
-    const submissions = getSubmissions();
+    if (isSaving || isFinalized) return;
 
-    const updatedSubmissions = submissions.map((site) =>
-      site.id === id ? { ...site, name, url, description, status } : site,
-    );
+    setMessage("");
+    setIsSaving(true);
 
-    localStorage.setItem(
-      "website-index-submissions",
-      JSON.stringify(updatedSubmissions),
-    );
+    try {
+      const data = await updateSubmission(id, {
+        name,
+        url,
+        description,
+      });
 
-    setMessage("Submission changes saved.");
+      setSubmission((previous) => ({
+        ...previous,
+        name,
+        url,
+        description,
+        duplicateFlag: data.duplicateFlag,
+      }));
+
+      setMessage(data.message);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setIsSaving(false);
+    }
   }
 
-  function handlePublish() {
-    const websites = getWebsites();
+  async function handlePublish() {
+    if (isSaving || isFinalized) return;
 
-    const normalizeUrl = (value) =>
-      value.trim().replace(/\/+$/, "").toLowerCase();
+    setMessage("");
+    setIsSaving(true);
 
-    const duplicate = websites.some(
-      (site) => normalizeUrl(site.url) === normalizeUrl(url),
-    );
+    try {
+      const data = await approveSubmission(id, {
+        name,
+        url,
+        description,
+        tags,
+      });
 
-    if (status === "Approved") {
-      setMessage("This submission has already been approved.");
-      return;
+      setStatus("Approved");
+
+      setSubmission((previous) => ({
+        ...previous,
+        name,
+        url,
+        description,
+        status: "Approved",
+        duplicateFlag: false,
+      }));
+
+      setMessage(data.message);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setIsSaving(false);
     }
-
-    if (status === "Rejected") {
-      setMessage("A rejected submission cannot be published.");
-      return;
-    }
-
-    if (duplicate) {
-      setMessage("Cannot publish: this website URL already exists.");
-      return;
-    }
-
-    const submissions = getSubmissions();
-
-    const updatedSubmissions = submissions.map((site) =>
-      site.id === id
-        ? {
-            ...site,
-            name,
-            url,
-            description,
-            status: "Approved",
-            duplicateFlag: false,
-          }
-        : site,
-    );
-
-    localStorage.setItem(
-      "website-index-submissions",
-      JSON.stringify(updatedSubmissions),
-    );
-
-    const savedWebsites = JSON.parse(
-      localStorage.getItem("website-index-overrides") || "{}",
-    );
-
-    const newId = Math.max(0, ...websites.map((site) => site.id)) + 1;
-
-    savedWebsites[newId] = {
-      id: newId,
-      name,
-      url,
-      description,
-      tags: [],
-    };
-
-    localStorage.setItem(
-      "website-index-overrides",
-      JSON.stringify(savedWebsites),
-    );
-
-    setStatus("Approved");
-    setMessage("Submission approved and website published.");
   }
 
-  function handleReject() {
+  async function handleReject() {
+    if (isSaving || isFinalized) return;
+
     const confirmed = window.confirm(
       "Are you sure you want to reject this submission?",
     );
 
     if (!confirmed) return;
 
-    if (status === "Approved") {
-      setMessage("An approved submission cannot be rejected here.");
-      return;
+    setMessage("");
+    setIsSaving(true);
+
+    try {
+      const data = await rejectSubmission(id);
+
+      setStatus("Rejected");
+      setName(submission.name);
+      setUrl(submission.url);
+      setDescription(submission.description);
+
+      setSubmission((previous) => ({
+        ...previous,
+        status: "Rejected",
+      }));
+
+      setMessage(data.message);
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setIsSaving(false);
     }
-
-    const submissions = getSubmissions();
-
-    const updatedSubmissions = submissions.map((site) =>
-      site.id === id
-        ? {
-            ...site,
-            name,
-            url,
-            description,
-            status: "Rejected",
-          }
-        : site,
-    );
-
-    localStorage.setItem(
-      "website-index-submissions",
-      JSON.stringify(updatedSubmissions),
-    );
-
-    setStatus("Rejected");
-    setMessage("Submission rejected.");
   }
 
-  if (!submission) {
+  if (isLoading) {
     return (
       <main className="review-page">
-        <h1>Submission Not Found</h1>
+        <h1>Loading submission...</h1>
+      </main>
+    );
+  }
+
+  if (error || !submission) {
+    return (
+      <main className="review-page">
+        <h1>{error || "Submission Not Found"}</h1>
         <Link to="/submissions">← Back to Submissions</Link>
       </main>
     );
@@ -159,6 +205,7 @@ export default function ReviewSubmission() {
           type="button"
           className="review-publish-button"
           onClick={handlePublish}
+          disabled={isSaving || isFinalized}
         >
           Publish
         </button>
@@ -208,11 +255,57 @@ export default function ReviewSubmission() {
 
               <section className="review-tags-section">
                 <h2>Website Tags</h2>
-                <p>Tags can be assigned when the submission is approved.</p>
+
+                <div>
+                  {tags.map((tag) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => removeTag(tag)}
+                      disabled={isSaving || isFinalized}
+                    >
+                      {tag} ×
+                    </button>
+                  ))}
+                </div>
+
+                {!isFinalized && (
+                  <div>
+                    <select
+                      value={newTag}
+                      onChange={(event) => setNewTag(event.target.value)}
+                      disabled={isSaving}
+                    >
+                      <option value="">Select a tag</option>
+
+                      {availableTags
+                        .filter((tag) => !tags.includes(tag))
+                        .map((tag) => (
+                          <option key={tag} value={tag}>
+                            {tag}
+                          </option>
+                        ))}
+                    </select>
+
+                    <button
+                      type="button"
+                      onClick={addTag}
+                      disabled={!newTag || isSaving}
+                    >
+                      Add Tag
+                    </button>
+
+                    <p>Tags are assigned when the website is published.</p>
+                  </div>
+                )}
               </section>
 
               <div className="review-actions">
-                <button type="submit" className="review-save-button">
+                <button
+                  type="submit"
+                  className="review-save-button"
+                  disabled={isSaving || isFinalized}
+                >
                   Save
                 </button>
 
@@ -220,6 +313,7 @@ export default function ReviewSubmission() {
                   type="button"
                   className="review-reject-button"
                   onClick={handleReject}
+                  disabled={isSaving || isFinalized}
                 >
                   Reject Submission
                 </button>
