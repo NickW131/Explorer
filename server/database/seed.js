@@ -75,12 +75,61 @@ async function seedTags() {
   console.log("Tag seeding complete.");
 }
 
+async function seedWebsiteTags() {
+  const relationships = [
+    {
+      url: "https://developer.mozilla.org",
+      tags: ["Development", "Learning"],
+    },
+    {
+      url: "https://www.freecodecamp.org",
+      tags: ["Development", "Learning"],
+    },
+    {
+      url: "https://www.khanacademy.org",
+      tags: ["Education", "Learning"],
+    },
+    {
+      url: "https://www.wikipedia.org",
+      tags: ["Reference", "Learning"],
+    },
+  ];
+
+  for (const relationship of relationships) {
+    const websiteResult = await pool.query(
+      "SELECT website_id FROM websites WHERE url = $1",
+      [relationship.url],
+    );
+
+    const websiteId = websiteResult.rows[0].website_id;
+
+    for (const tag of relationship.tags) {
+      const tagResult = await pool.query(
+        "SELECT tag_id FROM tags WHERE tag_name = $1",
+        [tag],
+      );
+
+      const tagId = tagResult.rows[0].tag_id;
+
+      await pool.query(
+        `INSERT INTO website_tags (website_id, tag_id)
+             VALUES ($1, $2)
+             ON CONFLICT (website_id, tag_id) DO NOTHING`,
+        [websiteId, tagId],
+      );
+    }
+  }
+
+  console.log("Website-tag seeding complete.");
+}
+
 async function seed() {
-    const curatorId = await seedCurator();
-    await seedWebsites(curatorId);
-    await seedTags();
+  const curatorId = await seedCurator();
+  await seedWebsites(curatorId);
+  await seedTags();
+  await seedWebsiteTags();
 }
 
 seed()
-    .catch(console.error)
-    .finally(() => pool.end());
+  .catch(console.error)
+  .finally(() => pool.end());

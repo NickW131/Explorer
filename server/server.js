@@ -3,35 +3,774 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const pool = require("./db");
+const session = require("express-session");
+const bcrypt = require("bcrypt");
 
 const app = express();
 const PORT = process.env.PORT || 3003;
 
-app.use(cors({
+app.use(
+  cors({
     origin: "http://localhost:5173",
-    credentials: true
-}));
+    credentials: true,
+  }),
+);
 
 app.use(express.json());
+app.use(
+  session({
+    secret: process.env.SESSION_SECRET,
+    resave: false,
+    saveUninitialized: false,
+    cookie: {
+      httpOnly: true,
+      secure: false,
+      sameSite: "lax",
+      maxAge: 1000 * 60 * 60,
+    },
+  }),
+);
+
+function requireLogin(req, res, next) {
+  if (!req.session.curatorId) {
+    return res.status(401).json({
+      error: "Authentication required.",
+    });
+  }
+
+  next();
+}
+
+function validateWebsiteData(name, url, description) {
+  if (
+    typeof name !== "string" ||
+    !name.trim() ||
+    typeof url !== "string" ||
+    !url.trim() ||
+    typeof description !== "string" ||
+    !description.trim()
+  ) {
+    return "Name, URL and description are required.";
+  }
+
+  if (name.trim().length > 150 || url.trim().length > 2048) {
+    return "Name or URL exceeds the maximum length.";
+  }
+
+  try {
+    const parsedUrl = new URL(url);
+
+    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+      return "A valid website URL is required.";
+    }
+  } catch {
+    return "A valid website URL is required.";
+  }
+
+  return null;
+}
+
+async function isDuplicateWebsite(client, url) {
+  const result = await client.query(
+    `SELECT EXISTS (
+       SELECT 1
+       FROM websites
+       WHERE LOWER(RTRIM(TRIM(url), '/')) =
+             LOWER(RTRIM(TRIM($1), '/'))
+     ) AS duplicate`,
+    [url],
+  );
+
+  return result.rows[0].duplicate;
+}
 
 app.get("/api/health", async (req, res) => {
-    try {
-        const result = await pool.query(
-            "SELECT current_database()"
-        );
+  try {
+    const result = await pool.query("SELECT current_database()");
 
-        res.json({
-            status: "ok",
-            database: result.rows[0].current_database
-        });
-    } catch (error) {
-        console.error(error);
-        res.status(500).json({
-            error: "Database connection failed"
-        });
+    res.json({
+      status: "ok",
+      database: result.rows[0].current_database,
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      error: "Database connection failed",
+    });
+  }
+});
+
+app.get("/api/websites", async (req, res) => {
+  try {
+    const result = await pool.query(`
+            SELECT
+                w.website_id AS id,
+                w.name,
+                w.url,
+                w.description,
+                COALESCE(
+                    ARRAY_AGG(t.tag_name ORDER BY t.tag_name)
+                    FILTER (WHERE t.tag_id IS NOT NULL),
+                    ARRAY[]::varchar[]
+                ) AS tags
+            FROM websites w
+            LEFT JOIN website_tags wt
+                ON w.website_id = wt.website_id
+            LEFT JOIN tags t
+                ON wt.tag_id = t.tag_id
+            GROUP BY w.website_id
+            ORDER BY w.website_id;
+        `);
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      error: "Failed to retrieve websites.",
+    });
+  }
+});
+
+app.post("/api/login", async (req, res) => {
+  const { username, password } = req.body;
+
+  if (!username || !password) {
+    return res.status(400).json({
+      error: "Username and password are required.",
+    });
+  }
+
+  try {
+    const result = await pool.query(
+      `SELECT curator_id, username, password_hash
+       FROM curators
+       WHERE username = $1`,
+      [username],
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(401).json({
+        error: "Invalid username or password.",
+      });
     }
+
+    const curator = result.rows[0];
+
+    const passwordMatches = await bcrypt.compare(
+      password,
+      curator.password_hash,
+    );
+
+    if (!passwordMatches) {
+      return res.status(401).json({
+        error: "Invalid username or password.",
+      });
+    }
+
+    req.session.regenerate((error) => {
+      if (error) {
+        return res.status(500).json({
+          error: "Failed to create session.",
+        });
+      }
+
+      req.session.curatorId = curator.curator_id;
+      req.session.username = curator.username;
+
+      res.json({
+        message: "Login successful.",
+        username: curator.username,
+      });
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      error: "Login failed.",
+    });
+  }
+});
+
+app.put("/api/websites/:id", requireLogin, async (req, res) => {
+  const { id } = req.params;
+  const { name, url, description, tags = [] } = req.body;
+
+  if (
+    typeof name !== "string" ||
+    !name.trim() ||
+    typeof url !== "string" ||
+    !url.trim() ||
+    typeof description !== "string" ||
+    !description.trim()
+  ) {
+    return res.status(400).json({
+      error: "Name, URL and description are required.",
+    });
+  }
+
+  if (
+    !Array.isArray(tags) ||
+    tags.some((tag) => typeof tag !== "string" || !tag.trim())
+  ) {
+    return res.status(400).json({
+      error: "Invalid tags.",
+    });
+  }
+
+  try {
+    const parsedUrl = new URL(url);
+
+    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+      throw new Error("Invalid protocol");
+    }
+  } catch {
+    return res.status(400).json({
+      error: "A valid website URL is required.",
+    });
+  }
+
+  let client;
+
+  try {
+    client = await pool.connect();
+
+    await client.query("BEGIN");
+
+    const result = await client.query(
+      `UPDATE websites
+       SET name = $1, url = $2, description = $3
+       WHERE website_id = $4
+       RETURNING website_id`,
+      [name.trim(), url.trim(), description.trim(), id],
+    );
+
+    if (result.rows.length === 0) {
+      await client.query("ROLLBACK");
+
+      return res.status(404).json({
+        error: "Website not found.",
+      });
+    }
+
+    await client.query(
+      `DELETE FROM website_tags
+       WHERE website_id = $1`,
+      [id],
+    );
+
+    await assignWebsiteTags(client, id, tags);
+
+    await client.query("COMMIT");
+
+    res.json({
+      message: "Website updated successfully.",
+    });
+  } catch (error) {
+    if (client) {
+      await client.query("ROLLBACK");
+    }
+
+    if (error.code === "23505") {
+      return res.status(409).json({
+        error: "This website URL already exists.",
+      });
+    }
+
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to update website.",
+    });
+  } finally {
+    if (client) {
+      client.release();
+    }
+  }
+});
+
+app.delete("/api/websites/:id", requireLogin, async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const result = await pool.query(
+      `DELETE FROM websites
+       WHERE website_id = $1
+       RETURNING website_id`,
+      [id],
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        error: "Website not found.",
+      });
+    }
+
+    res.json({
+      message: "Website deleted successfully.",
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to delete website.",
+    });
+  }
+});
+
+app.post("/api/submissions", async (req, res) => {
+  const { name, url, description } = req.body;
+
+  const validationError = validateWebsiteData(name, url, description);
+
+  if (validationError) {
+    return res.status(400).json({
+      error: validationError,
+    });
+  }
+
+  try {
+    const duplicateFlag = await isDuplicateWebsite(pool, url);
+
+    const result = await pool.query(
+      `INSERT INTO submissions
+       (name, url, description, duplicate_flag)
+       VALUES ($1, $2, $3, $4)
+       RETURNING submission_id`,
+      [name.trim(), url.trim(), description.trim(), duplicateFlag],
+    );
+
+    res.status(201).json({
+      message: "Website submitted successfully.",
+      id: result.rows[0].submission_id,
+      duplicateFlag,
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to submit website.",
+    });
+  }
+});
+
+app.put("/api/submissions/:id", requireLogin, async (req, res) => {
+  const { id } = req.params;
+  const { name, url, description } = req.body;
+
+  const validationError = validateWebsiteData(name, url, description);
+
+  if (validationError) {
+    return res.status(400).json({
+      error: validationError,
+    });
+  }
+
+  try {
+    const duplicateFlag = await isDuplicateWebsite(pool, url);
+
+    const result = await pool.query(
+      `UPDATE submissions
+       SET name = $1,
+           url = $2,
+           description = $3,
+           duplicate_flag = $4
+       WHERE submission_id = $5
+         AND status = 'Pending'
+       RETURNING submission_id`,
+      [name.trim(), url.trim(), description.trim(), duplicateFlag, id],
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        error: "Pending submission not found.",
+      });
+    }
+
+    res.json({
+      message: "Submission changes saved.",
+      duplicateFlag,
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to update submission.",
+    });
+  }
 });
 
 app.listen(PORT, () => {
-    console.log(`Server running at http://localhost:${PORT}`);
+  console.log(`Server running at http://localhost:${PORT}`);
+});
+
+app.get("/api/websites/:id", async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const result = await pool.query(
+      `
+            SELECT
+                w.website_id AS id,
+                w.name,
+                w.url,
+                w.description,
+                COALESCE(
+                    ARRAY_AGG(t.tag_name ORDER BY t.tag_name)
+                    FILTER (WHERE t.tag_id IS NOT NULL),
+                    ARRAY[]::varchar[]
+                ) AS tags
+            FROM websites w
+            LEFT JOIN website_tags wt
+                ON w.website_id = wt.website_id
+            LEFT JOIN tags t
+                ON wt.tag_id = t.tag_id
+            WHERE w.website_id = $1
+            GROUP BY w.website_id;
+        `,
+      [id],
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        error: "Website not found.",
+      });
+    }
+
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({
+      error: "Failed to retrieve website.",
+    });
+  }
+});
+
+app.get("/api/session", requireLogin, (req, res) => {
+  res.json({
+    authenticated: true,
+    curatorId: req.session.curatorId,
+    username: req.session.username,
+  });
+});
+
+async function assignWebsiteTags(client, websiteId, tags) {
+  for (const tag of tags) {
+    const tagResult = await client.query(
+      `INSERT INTO tags (tag_name)
+       VALUES ($1)
+       ON CONFLICT (tag_name)
+       DO UPDATE SET tag_name = EXCLUDED.tag_name
+       RETURNING tag_id`,
+      [tag],
+    );
+
+    const tagId = tagResult.rows[0].tag_id;
+
+    await client.query(
+      `INSERT INTO website_tags (website_id, tag_id)
+       VALUES ($1, $2)
+       ON CONFLICT (website_id, tag_id) DO NOTHING`,
+      [websiteId, tagId],
+    );
+  }
+}
+
+app.post("/api/logout", (req, res) => {
+  req.session.destroy((error) => {
+    if (error) {
+      return res.status(500).json({
+        error: "Logout failed.",
+      });
+    }
+
+    res.clearCookie("connect.sid");
+
+    res.json({
+      message: "Logout successful.",
+    });
+  });
+});
+
+app.post("/api/websites", requireLogin, async (req, res) => {
+  const { name, url, description, tags = [] } = req.body;
+
+  if (!name?.trim() || !url?.trim() || !description?.trim()) {
+    return res.status(400).json({
+      error: "Name, URL and description are required.",
+    });
+  }
+
+  if (
+    !Array.isArray(tags) ||
+    tags.some((tag) => typeof tag !== "string" || !tag.trim())
+  ) {
+    return res.status(400).json({
+      error: "Invalid tags.",
+    });
+  }
+
+  try {
+    const parsedUrl = new URL(url);
+
+    if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+      throw new Error("Invalid protocol");
+    }
+  } catch {
+    return res.status(400).json({
+      error: "A valid website URL is required.",
+    });
+  }
+
+  let client;
+
+  try {
+    client = await pool.connect();
+
+    await client.query("BEGIN");
+
+    const result = await client.query(
+      `INSERT INTO websites (name, url, description, curator_id)
+       VALUES ($1, $2, $3, $4)
+       RETURNING website_id`,
+      [name.trim(), url.trim(), description.trim(), req.session.curatorId],
+    );
+
+    const websiteId = result.rows[0].website_id;
+
+    await assignWebsiteTags(client, websiteId, tags);
+
+    await client.query("COMMIT");
+
+    res.status(201).json({
+      message: "Website created successfully.",
+      id: websiteId,
+    });
+  } catch (error) {
+    if (client) {
+      await client.query("ROLLBACK");
+    }
+
+    if (error.code === "23505") {
+      return res.status(409).json({
+        error: "This website URL already exists.",
+      });
+    }
+
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to create website.",
+    });
+  } finally {
+    if (client) {
+      client.release();
+    }
+  }
+});
+
+app.get("/api/submissions", requireLogin, async (req, res) => {
+  try {
+    const result = await pool.query(`
+      SELECT
+        submission_id AS id,
+        name,
+        url,
+        description,
+        status,
+        duplicate_flag AS "duplicateFlag",
+        date_submitted AS "submittedAt",
+        reviewed_by AS "reviewedBy"
+      FROM submissions
+      ORDER BY date_submitted DESC
+    `);
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to retrieve submissions.",
+    });
+  }
+});
+
+app.get("/api/submissions/:id", requireLogin, async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const result = await pool.query(
+      `SELECT
+         submission_id AS id,
+         name,
+         url,
+         description,
+         status,
+         duplicate_flag AS "duplicateFlag",
+         date_submitted AS "submittedAt",
+         reviewed_by AS "reviewedBy"
+       FROM submissions
+       WHERE submission_id = $1`,
+      [id],
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        error: "Submission not found.",
+      });
+    }
+
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to retrieve submission.",
+    });
+  }
+});
+
+app.post("/api/submissions/:id/reject", requireLogin, async (req, res) => {
+  const { id } = req.params;
+
+  try {
+    const result = await pool.query(
+      `UPDATE submissions
+       SET status = 'Rejected',
+           reviewed_by = $1
+       WHERE submission_id = $2
+         AND status = 'Pending'
+       RETURNING submission_id`,
+      [req.session.curatorId, id],
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        error: "Pending submission not found.",
+      });
+    }
+
+    res.json({
+      message: "Submission rejected.",
+    });
+  } catch (error) {
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to reject submission.",
+    });
+  }
+});
+
+app.post("/api/submissions/:id/approve", requireLogin, async (req, res) => {
+  const { id } = req.params;
+  const { name, url, description, tags = [] } = req.body;
+
+  const validationError = validateWebsiteData(name, url, description);
+
+  if (validationError) {
+    return res.status(400).json({
+      error: validationError,
+    });
+  }
+
+  if (
+    !Array.isArray(tags) ||
+    tags.some((tag) => typeof tag !== "string" || !tag.trim())
+  ) {
+    return res.status(400).json({
+      error: "Invalid tags.",
+    });
+  }
+
+  let client;
+
+  try {
+    client = await pool.connect();
+
+    await client.query("BEGIN");
+
+    const submissionResult = await client.query(
+      `SELECT submission_id, status
+       FROM submissions
+       WHERE submission_id = $1
+       FOR UPDATE`,
+      [id],
+    );
+
+    if (submissionResult.rows.length === 0) {
+      await client.query("ROLLBACK");
+
+      return res.status(404).json({
+        error: "Submission not found.",
+      });
+    }
+
+    if (submissionResult.rows[0].status !== "Pending") {
+      await client.query("ROLLBACK");
+
+      return res.status(409).json({
+        error: "This submission has already been reviewed.",
+      });
+    }
+
+    const duplicate = await isDuplicateWebsite(client, url);
+
+    if (duplicate) {
+      await client.query("ROLLBACK");
+
+      return res.status(409).json({
+        error: "Cannot publish: this website URL already exists.",
+      });
+    }
+
+    const websiteResult = await client.query(
+      `INSERT INTO websites
+       (name, url, description, curator_id)
+       VALUES ($1, $2, $3, $4)
+       RETURNING website_id`,
+      [name.trim(), url.trim(), description.trim(), req.session.curatorId],
+    );
+
+    const websiteId = websiteResult.rows[0].website_id;
+
+    await assignWebsiteTags(client, websiteId, tags);
+
+    await client.query(
+      `UPDATE submissions
+       SET name = $1,
+           url = $2,
+           description = $3,
+           status = 'Approved',
+           duplicate_flag = FALSE,
+           reviewed_by = $4
+       WHERE submission_id = $5`,
+      [name.trim(), url.trim(), description.trim(), req.session.curatorId, id],
+    );
+
+    await client.query("COMMIT");
+
+    res.json({
+      message: "Submission approved and website published.",
+      websiteId,
+    });
+  } catch (error) {
+    if (client) {
+      await client.query("ROLLBACK");
+    }
+
+    if (error.code === "23505") {
+      return res.status(409).json({
+        error: "This website URL already exists.",
+      });
+    }
+
+    console.error(error);
+
+    res.status(500).json({
+      error: "Failed to approve submission.",
+    });
+  } finally {
+    if (client) {
+      client.release();
+    }
+  }
 });
