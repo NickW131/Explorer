@@ -93,6 +93,9 @@ export default function Submission() {
               </button>
               {message && <p role="alert">{message}</p>}
             </form>
+            <Link to="/" className="submission-back-link">
+              Back to Home
+            </Link>
           </section>
 
           <aside className="submission-info">

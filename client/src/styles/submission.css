@@ -170,6 +170,18 @@
     margin-bottom: 0;
 }
 
+.submission-back-link {
+  display: block;
+  margin-top: 20px;
+  text-align: center;
+  color: #333;
+  text-decoration: none;
+}
+
+.submission-back-link:hover {
+  text-decoration: underline;
+}
+
 @media (max-width: 750px) {
     .submission-main {
         padding: 30px 15px;
