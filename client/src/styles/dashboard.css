@@ -1,0 +1,208 @@
+/*
+  Curator Dashboard Cards
+*/
+
+.curator-website-card {
+    position: relative;
+}
+
+.edit-button {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    z-index: 1;
+    padding: 7px 14px;
+    background-color: #222;
+    color: #fff;
+    border-radius: 4px;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.edit-button:hover {
+    background-color: #444;
+}
+
+.dashboard-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+
+.dashboard-heading h1 {
+  margin: 0;
+}
+
+.dashboard-add-button {
+  display: inline-block;
+  background-color: #222;
+  color: white;
+  padding: 12px 20px;
+  border-radius: 6px;
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.dashboard-add-button:hover {
+  background-color: #444;
+}
+
+
+/* Dashboard sidebar */
+.dashboard-sidebar {
+    width: 240px;
+    flex-shrink: 0;
+    padding: 20px;
+    background-color: white;
+    border-radius: 8px;
+    align-self: flex-start;
+}
+
+.dashboard-sidebar h2 {
+    margin: 0 0 16px;
+    font-size: 20px;
+}
+
+/* All Websites button */
+.dashboard-sidebar > button {
+    width: 100%;
+    padding: 11px 12px;
+    margin-bottom: 8px;
+    background-color: #f1f1f1;
+    color: #333;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    text-align: left;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.dashboard-sidebar > button:hover {
+    background-color: #e5e5e5;
+}
+
+.dashboard-sidebar > button.active {
+    background-color: #333;
+    color: white;
+    border-color: #333;
+}
+
+/* Main category buttons */
+.dashboard-sidebar .category {
+    margin-top: 8px;
+}
+
+.dashboard-sidebar .category-button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    padding: 12px;
+    background-color: #f1f1f1;
+    color: #333;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font-size: 15px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.dashboard-sidebar .category-button:hover {
+    background-color: #e5e5e5;
+}
+
+.dashboard-sidebar .category-button span:last-child {
+    font-size: 18px;
+    font-weight: 400;
+}
+
+/* Subcategory list */
+.dashboard-sidebar .subcategory-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin: 8px 0 12px 14px;
+    padding-left: 10px;
+    border-left: 2px solid #ddd;
+}
+
+.dashboard-sidebar .subcategory-list button {
+    width: 100%;
+    padding: 9px 12px;
+    background-color: transparent;
+    color: #555;
+    border: none;
+    border-radius: 5px;
+    text-align: left;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+}
+
+.dashboard-sidebar .subcategory-list button:hover {
+    background-color: #eee;
+}
+
+.dashboard-sidebar .subcategory-list button.active {
+    background-color: #333;
+    color: white;
+}
+
+/* Dashboard main layout */
+.home-content {
+    display: flex;
+    align-items: flex-start;
+    gap: 28px;
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 30px;
+}
+
+.website-listings {
+    flex: 1;
+    min-width: 0;
+}
+
+/* Submissions and Logout buttons */
+.site-header .submit-button {
+    display: inline-block;
+    background-color: #222;
+    color: white;
+    padding: 12px 20px;
+    border: none;
+    border-radius: 6px;
+    text-decoration: none;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.site-header .submit-button:hover {
+    background-color: #444;
+}
+
+@media (max-width: 768px) {
+    .home-content {
+        flex-direction: column;
+        padding: 20px;
+    }
+
+    .dashboard-sidebar {
+        width: 100%;
+    }
+
+    .website-listings {
+        width: 100%;
+    }
+
+    .dashboard-heading {
+        flex-wrap: wrap;
+    }
+}
