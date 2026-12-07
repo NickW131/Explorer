@@ -160,9 +160,17 @@ body {
 }
 
 /* Website Preview */
-.website-preview {
+.manage-preview {
     width: 100%;
     height: 190px;
+    overflow: hidden;
+    border-radius: 8px;
+}
+
+.website-preview {
+    width: 100%;
+    height: 100%;
+    max-height: 190px;
     overflow: hidden;
     position: relative;
     display: flex;
@@ -176,8 +184,10 @@ body {
     display: block;
     width: 100%;
     height: 100%;
+    max-width: 100%;
+    max-height: 100%;
     object-fit: cover;
-    object-position: center top;
+    object-position: center;
 }
 
 .website-preview-placeholder {

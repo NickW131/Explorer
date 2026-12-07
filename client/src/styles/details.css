@@ -112,6 +112,30 @@
     background-color: #444;
 }
 
+/* Details page layout */
+.manage-page {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background-color: #f2f2f2;
+}
+
+.manage-main {
+    flex: 1;
+}
+
+.site-footer {
+    margin-top: auto;
+}
+
+.manage-preview {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #f1f1f1;
+}
+
 /* Smaller screens */
 @media (max-width: 600px) {
     .details-page {

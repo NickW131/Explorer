@@ -7,6 +7,7 @@ import {
   updateWebsite,
   deleteWebsite,
 } from "../utils/websiteApi.js";
+import WebsitePreview from "../components/WebsitePreview";
 import "../styles/manage.css";
 import "../styles/global.css";
 
@@ -176,7 +177,15 @@ export default function Manage() {
           <section className="manage-editor">
             <form id="manage-form" onSubmit={handleSave}>
               <div className="manage-editor-content">
-                <div className="manage-preview">Website Preview</div>
+                <div className="manage-preview">
+                  <WebsitePreview
+                    site={{
+                      name,
+                      url,
+                      previewImage: website?.previewImage || null,
+                    }}
+                  />
+                </div>
 
                 <div className="manage-fields">
                   <label htmlFor="manage-name">Website Name</label>

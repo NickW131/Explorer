@@ -2,6 +2,7 @@ import "../styles/details.css";
 import "../styles/global.css";
 import { useState, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
+import WebsitePreview from "../components/WebsitePreview";
 import { getWebsite } from "../utils/websiteApi.js";
 
 export default function Details() {
@@ -79,7 +80,11 @@ export default function Details() {
         <div className="manage-layout">
           <section className="manage-editor">
             <div className="manage-editor-content">
-              <div className="manage-preview">Website Preview</div>
+              <div className="manage-preview">
+                <WebsitePreview
+                  site={website}
+                />
+              </div>
 
               <div className="manage-fields">
                 <label>Website Name</label>
